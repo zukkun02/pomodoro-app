@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🍅 ポモドーロタイマー</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a14;
+      --surface: #111120;
+      --card: #16162a;
+      --card2: #1c1c34;
+      --border: #2a2a50;
+      --border2: #35355a;
+
+      --work:      #ff6b6b;
+      --work-dim:  rgba(255, 107, 107, 0.15);
+      --work-glow: rgba(255, 107, 107, 0.25);
+      --break:     #51cf66;
+      --break-dim: rgba(81, 207, 102, 0.15);
+      --break-glow:rgba(81, 207, 102, 0.25);
+      --idle:      #74c0fc;
+      --idle-dim:  rgba(116, 192, 252, 0.15);
+      --warning:   #ffd43b;
+
+      --text:  #eaeaf4;
+      --muted: #6868a0;
+      --muted2:#9898c0;
+
+      --accent:      var(--idle);
+      --accent-dim:  var(--idle-dim);
+      --accent-glow: rgba(116, 192, 252, 0.25);
+
+      --radius: 18px;
+      --radius-sm: 10px;
+    }
+
+    body.working {
+      --accent:      var(--work);
+      --accent-dim:  var(--work-dim);
+      --accent-glow: var(--work-glow);
+    }
+    body.breaking {
+      --accent:      var(--break);
+      --accent-dim:  var(--break-dim);
+      --accent-glow: var(--break-glow);
+    }
+
+    body {
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 60px;
+    }
+
+    /* ── App wrapper ── */
+    .app { width: 100%; max-width: 460px; }
+
+    /* ── Header ── */
+    .app-header {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .app-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--text);
+    }
+    .app-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 3px;
+      letter-spacing: 0.04em;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 20px;
+      margin-bottom: 12px;
+    }
+    .card.accent-border {
+      border-color: var(--accent);
+      box-shadow: 0 0 32px var(--accent-glow), 0 4px 24px rgba(0,0,0,0.4);
+      transition: border-color 0.5s ease, box-shadow 0.5s ease;
+    }
+    body.working  .card.accent-border { animation: cardPulse 2.5s ease-in-out infinite; }
+    body.breaking .card.accent-border { animation: cardPulse 2.5s ease-in-out infinite; }
+    @keyframes cardPulse {
+      0%,100% { box-shadow: 0 0 30px var(--accent-glow), 0 4px 24px rgba(0,0,0,0.4); }
+      50%      { box-shadow: 0 0 55px var(--accent-glow), 0 4px 32px rgba(0,0,0,0.5); }
+    }
+
+    /* ── Timer Ring ── */
+    .timer-center { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+    .ring-wrap {
+      position: relative;
+      width: 230px;
+      height: 230px;
+    }
+    .ring-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+    .ring-bg {
+      fill: none;
+      stroke: var(--border2);
+      stroke-width: 7;
+    }
+    .ring-prog {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 7;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.5s ease;
+      filter: drop-shadow(0 0 8px var(--accent));
+    }
+    .ring-inner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .timer-digits {
+      font-size: 3.4rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      color: var(--text);
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 3px 14px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      transition: background 0.5s, color 0.5s, border-color 0.5s;
+    }
+
+    .session-counter {
+      font-size: 0.78rem;
+      color: var(--muted2);
+      letter-spacing: 0.05em;
+    }
+    .session-dots {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+      justify-content: center;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--border2);
+      transition: background 0.3s, transform 0.3s;
+    }
+    .dot.filled {
+      background: var(--accent);
+      transform: scale(1.15);
+    }
+
+    /* ── Buttons ── */
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 13px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.15s, filter 0.15s, opacity 0.2s;
+      border: none;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.2; cursor: not-allowed; transform: none !important; filter: none !important; }
+    .btn:not(:disabled):hover  { transform: translateY(-2px); filter: brightness(1.12); }
+    .btn:not(:disabled):active { transform: translateY(0);    filter: brightness(0.95); }
+
+    .btn-work-start  { background: var(--work);    color: #fff; }
+    .btn-work-stop   { background: transparent; border: 1.5px solid var(--work);  color: var(--work); }
+    .btn-break-start { background: var(--break);   color: #fff; }
+    .btn-break-stop  { background: transparent; border: 1.5px solid var(--break); color: var(--break); }
+    .btn-interrupt   { background: var(--warning); color: #1a1a2e; }
+    .btn-clear       { background: transparent; border: 1.5px solid var(--border2); color: var(--muted2); }
+
+    /* ── Section label ── */
+    .sec-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 12px;
+    }
+
+    /* ── Memo ── */
+    .memo-input {
+      width: 100%;
+      padding: 11px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-family: inherit;
+      resize: none;
+      outline: none;
+      line-height: 1.6;
+      transition: border-color 0.2s;
+    }
+    .memo-input:focus { border-color: var(--accent); }
+    .memo-input::placeholder { color: var(--muted); }
+
+    /* ── Collapsible ── */
+    .collapse-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+    }
+    .collapse-header .sec-label { margin-bottom: 0; }
+    .collapse-header-left { display: flex; align-items: center; gap: 8px; }
+    .caret {
+      color: var(--muted);
+      font-size: 1rem;
+      transition: transform 0.22s;
+      line-height: 1;
+    }
+    .caret.open { transform: rotate(180deg); }
+
+    .collapse-body {
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 0.3s ease;
+    }
+    .collapse-body.open { max-height: 600px; }
+    .collapse-inner { padding-top: 16px; }
+
+    /* ── Form inputs ── */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group label { font-size: 0.72rem; color: var(--muted2); font-weight: 500; }
+    .form-input {
+      width: 100%;
+      padding: 9px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 0.875rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-input:focus { border-color: var(--accent); }
+    .form-input::placeholder { color: var(--muted); }
+    input[type="number"]::-webkit-inner-spin-button { opacity: 0.5; }
+
+    /* ── Notion section ── */
+    .notion-status-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: var(--muted2);
+    }
+    .n-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--border2);
+      flex-shrink: 0;
+    }
+    .n-dot.ok      { background: var(--break); }
+    .n-dot.pending { background: var(--warning); }
+    .n-dot.error   { background: var(--work); }
+
+    .help-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 0.75rem;
+      color: var(--muted2);
+      line-height: 1.7;
+      margin-bottom: 14px;
+    }
+    .help-box ol { padding-left: 16px; }
+    .help-box strong { color: var(--text); font-weight: 600; }
+    .help-box a { color: var(--accent); text-decoration: none; }
+    .help-box a:hover { text-decoration: underline; }
+
+    .btn-main {
+      margin-top: 14px;
+      width: 100%;
+      padding: 11px;
+      background: var(--accent-dim);
+      border: 1.5px solid var(--accent);
+      color: var(--accent);
+      border-radius: var(--radius-sm);
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s, filter 0.2s;
+    }
+    .btn-main:hover { filter: brightness(1.1); }
+
+    /* ── Pending badge ── */
+    .badge {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--warning);
+      color: #1a1a2e;
+      font-size: 0.65rem;
+      font-weight: 800;
+    }
+    .badge.show { display: inline-flex; }
+
+    /* ── Log ── */
+    .log-list {
+      list-style: none;
+      max-height: 200px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border2) transparent;
+    }
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.77rem;
+    }
+    .log-item:last-child { border-bottom: none; }
+    .log-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .log-dot.success { background: var(--break); }
+    .log-dot.error   { background: var(--work); }
+    .log-dot.pending { background: var(--warning); }
+    .log-dot.info    { background: var(--idle); }
+    .log-time { color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .log-msg  { color: var(--text); }
+    .log-empty { font-size: 0.78rem; color: var(--muted); text-align: center; padding: 14px 0; }
+
+    /* ── Toast ── */
+    .toast-wrap {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      pointer-events: none;
+    }
+    .toast {
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      max-width: 340px;
+      text-align: center;
+      animation: toastIn 0.3s ease forwards;
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .toast.success { background: rgba(81,207,102,0.15); border: 1px solid var(--break); color: var(--break); }
+    .toast.error   { background: rgba(255,107,107,0.15); border: 1px solid var(--work);  color: var(--work); }
+    .toast.info    { background: rgba(116,192,252,0.15); border: 1px solid var(--idle);  color: var(--idle); }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 380px) {
+      .ring-wrap { width: 200px; height: 200px; }
+      .timer-digits { font-size: 2.9rem; }
+      .btn { font-size: 0.78rem; padding: 11px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ─── Header ─── -->
+    <header class="app-header">
+      <div class="app-title">🍅 ポモドーロタイマー</div>
+      <div class="app-sub">Notion連携で作業を自動記録</div>
+    </header>
+
+    <!-- ─── Timer Card ─── -->
+    <div class="card accent-border">
+      <div class="timer-center">
+        <!-- Ring -->
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 230 230">
+            <circle class="ring-bg"   cx="115" cy="115" r="103" />
+            <circle class="ring-prog" id="ringProg" cx="115" cy="115" r="103"
+              stroke-dasharray="647.17"
+              stroke-dashoffset="0" />
+          </svg>
+          <div class="ring-inner">
+            <div class="timer-digits" id="timerDigits">25:00</div>
+            <span class="status-pill" id="statusPill">停止中</span>
+          </div>
+        </div>
+
+        <!-- Session indicator -->
+        <div>
+          <div class="session-counter" id="sessionCounter">セッション 0 / 4</div>
+          <div class="session-dots" id="sessionDots"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── Controls Card ─── -->
+    <div class="card">
+      <div class="btn-grid">
+        <button class="btn btn-work-start"  id="btnWS"  onclick="startWork()">▶ 作業スタート</button>
+        <button class="btn btn-work-stop"   id="btnWE"  onclick="stopWork()"  disabled>■ 作業ストップ</button>
+        <button class="btn btn-break-start" id="btnBS"  onclick="startBreak()">☕ 休憩スタート</button>
+        <button class="btn btn-break-stop"  id="btnBE"  onclick="stopBreak()">■ 休憩ストップ</button>
+        <button class="btn btn-interrupt"   id="btnInt" onclick="interrupt()"  disabled>⏹ 途中ストップ</button>
+        <button class="btn btn-clear"                   onclick="clearTimer()">↺ クリア</button>
+      </div>
+    </div>
+
+    <!-- ─── Memo Card ─── -->
+    <div class="card">
+      <div class="sec-label">📝 メモ</div>
+      <textarea class="memo-input" id="memoInput" rows="2"
+        placeholder="今やること・気づきなど..." oninput="onMemoInput()"></textarea>
+    </div>
+
+    <!-- ─── Settings Card ─── -->
+    <div class="card">
+      <div class="collapse-header" onclick="toggleCollapse('settings')">
+        <div class="sec-label" style="margin-bottom:0">⚙️ タイマー設定</div>
+        <span class="caret" id="settingsCaret">▾</span>
+      </div>
+      <div class="collapse-body" id="settingsBody">
+        <div class="collapse-inner">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>作業時間（分）</label>
+              <input type="number" class="form-input" id="cfgWork" value="25" min="1" max="120" onchange="applySettings()">
+            </div>
+            <div class="form-group">
+              <label>短い休憩（分）</label>
+              <input type="number" class="form-input" id="cfgShort" value="5"  min="1" max="30"  onchange="applySettings()">
+            </div>
+            <div class="form-group">
+              <label>長い休憩（分）</label>
+              <input type="number" class="form-input" id="cfgLong"  value="15" min="1" max="60"  onchange="applySettings()">
+            </div>
+            <div class="form-group">
+              <label>長休憩サイクル（回）</label>
+              <input type="number" class="form-input" id="cfgCycle" value="4"  min="1" max="10"  onchange="applySettings()">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── Notion Card ─── -->
+    <div class="card">
+      <div class="collapse-header" onclick="toggleCollapse('notion')">
+        <div class="collapse-header-left">
+          <div class="sec-label" style="margin-bottom:0">🔗 Notion連携設定</div>
+          <span class="badge" id="pendingBadge">0</span>
+        </div>
+        <span class="caret" id="notionCaret">▾</span>
+      </div>
+      <div class="collapse-body" id="notionBody">
+        <div class="collapse-inner">
+          <div class="help-box">
+            <strong>設定手順</strong>
+            <ol>
+              <li>Notion で <a href="https://www.notion.so/my-integrations" target="_blank">インテグレーション</a> を作成し Token を取得</li>
+              <li>記録先のデータベースを作成し、インテグレーションを「Share」に追加</li>
+              <li>データベースURLの末尾32桁（?v=…の前）がデータベースID</li>
+              <li>ブラウザから直接Notion APIを呼ぶにはCORSプロキシが必要な場合があります</li>
+            </ol>
+          </div>
+          <div class="form-group" style="margin-bottom:10px">
+            <label>Integration Token</label>
+            <input type="password" class="form-input" id="cfgApiKey" placeholder="secret_xxxxxxxxxxxx">
+          </div>
+          <div class="form-group" style="margin-bottom:10px">
+            <label>データベースID</label>
+            <input type="text" class="form-input" id="cfgDbId" placeholder="32桁の英数字（ハイフン不要）">
+          </div>
+          <div class="form-group">
+            <label>CORSプロキシURL（任意）</label>
+            <input type="text" class="form-input" id="cfgProxy" placeholder="例: https://corsproxy.io/?">
+          </div>
+          <div class="notion-status-row">
+            <span class="n-dot" id="nDot"></span>
+            <span id="nStatusText">未設定</span>
+          </div>
+          <button class="btn-main" onclick="saveNotionConfig()">設定を保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── Log Card ─── -->
+    <div class="card">
+      <div class="collapse-header" onclick="toggleCollapse('log')">
+        <div class="sec-label" style="margin-bottom:0">📋 アクティビティログ</div>
+        <span class="caret" id="logCaret">▾</span>
+      </div>
+      <div class="collapse-body" id="logBody">
+        <div class="collapse-inner">
+          <ul class="log-list" id="logList">
+            <li class="log-empty">ログはありません</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /.app -->
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+  /* ================================================================
+     定数
+  ================================================================ */
+  const CIRC = 2 * Math.PI * 103; // ≈ 647.17
+
+  /* ================================================================
+     アプリ状態
+  ================================================================ */
+  let S = {
+    status:       'idle',   // 'idle' | 'working' | 'breaking'
+    timeLeft:     0,        // 残り秒数
+    totalTime:    0,        // セッション総秒数
+    cyclePos:     0,        // 現サイクル内の完了作業セッション数
+    sessionNum:   0,        // 通算作業セッション番号（スタート時に増加）
+    sessionStart: null,     // 現セッション開始ISO文字列
+    currentBreakPlanned: 0, // 現在の休憩予定秒数
+    memo: '',
+    settings: { workTime: 25, shortBreak: 5, longBreak: 15, longBreakAfter: 4 },
+    notion:   { apiKey: '', databaseId: '', proxyUrl: '' },
+    pendingLogs: [],  // Notion送信失敗した保留キュー
+    actLog: []        // 表示用ログ
+  };
+
+  let ticker = null;
+
+  /* ================================================================
+     初期化
+  ================================================================ */
+  function init() {
+    loadState();
+    syncFields();
+    restoreTimer();
+    renderAll();
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem('pomo_v2');
+      if (!raw) { resetToDefault(); return; }
+      const saved = JSON.parse(raw);
+      if (saved.settings) Object.assign(S.settings, saved.settings);
+      // 認証情報は保存済みの値（非空）のみ上書き。空ならデフォルト値（コード内）を維持する
+      if (saved.notion) Object.assign(S.notion, saved.notion);
+      if (typeof saved.memo === 'string') S.memo = saved.memo;
+      if (Array.isArray(saved.pendingLogs)) S.pendingLogs = saved.pendingLogs;
+      if (Array.isArray(saved.actLog))      S.actLog = saved.actLog.slice(0, 50);
+      if (typeof saved.cyclePos   === 'number') S.cyclePos   = saved.cyclePos;
+      if (typeof saved.sessionNum === 'number') S.sessionNum = saved.sessionNum;
+
+      if (saved.status && saved.status !== 'idle' && saved.timeLeft > 0) {
+        S.status       = saved.status;
+        S.timeLeft     = saved.timeLeft;
+        S.totalTime    = saved.totalTime;
+        S.sessionStart = saved.sessionStart;
+        S.currentBreakPlanned = saved.currentBreakPlanned || 0;
+        // ページ閉鎖中の経過時間を補正
+        if (saved._ts) {
+          const gone = Math.floor((Date.now() - saved._ts) / 1000);
+          S.timeLeft = Math.max(0, S.timeLeft - gone);
+        }
+      } else {
+        resetToDefault();
+      }
+    } catch (e) {
+      console.warn('State load error:', e);
+      resetToDefault();
+    }
+  }
+
+  function resetToDefault() {
+    S.status    = 'idle';
+    S.timeLeft  = S.settings.workTime * 60;
+    S.totalTime = S.settings.workTime * 60;
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem('pomo_v2', JSON.stringify({ ...S, _ts: Date.now() }));
+    } catch(e) { console.warn('Save error:', e); }
+  }
+
+  function syncFields() {
+    $('cfgWork').value  = S.settings.workTime;
+    $('cfgShort').value = S.settings.shortBreak;
+    $('cfgLong').value  = S.settings.longBreak;
+    $('cfgCycle').value = S.settings.longBreakAfter;
+    $('cfgApiKey').value = S.notion.apiKey;
+    $('cfgDbId').value   = S.notion.databaseId;
+    $('cfgProxy').value  = S.notion.proxyUrl;
+    $('memoInput').value = S.memo;
+  }
+
+  function restoreTimer() {
+    if ((S.status === 'working' || S.status === 'breaking') && S.timeLeft > 0) {
+      startTicking();
+    } else if (S.timeLeft === 0 && S.status !== 'idle') {
+      handleEnd(true);
+    }
+  }
+
+  /* ================================================================
+     タイマー操作
+  ================================================================ */
+
+  /* 作業スタート */
+  function startWork() {
+    if (S.status !== 'idle') return;
+    S.sessionNum++;
+    S.status       = 'working';
+    S.timeLeft     = S.settings.workTime * 60;
+    S.totalTime    = S.settings.workTime * 60;
+    S.sessionStart = now();
+    startTicking();
+    saveState();
+    renderAll();
+    log('作業スタート', 'info');
+    notionSend({
+      sessionName:    `作業 #${S.sessionNum} 開始 - ${dateStr()}`,
+      type:           'work',
+      status:         '開始',
+      startTime:      S.sessionStart,
+      plannedMinutes: S.settings.workTime,
+      memo:           S.memo
+    });
+  }
+
+  /* 作業ストップ（手動） */
+  function stopWork() {
+    if (S.status !== 'working') return;
+    const actual = elapsed();
+    endWorkSession(actual, '完了');
+    showToast('作業セッションを完了しました 💪', 'success');
+  }
+
+  /* 休憩スタート */
+  function startBreak() {
+    if (S.status !== 'idle') return;
+    const isLong = S.cyclePos > 0 && S.cyclePos % S.settings.longBreakAfter === 0;
+    const dur    = isLong ? S.settings.longBreak : S.settings.shortBreak;
+    if (isLong) S.cyclePos = 0;
+
+    S.status               = 'breaking';
+    S.timeLeft             = dur * 60;
+    S.totalTime            = dur * 60;
+    S.currentBreakPlanned  = dur;
+    S.sessionStart         = now();
+    startTicking();
+    saveState();
+    renderAll();
+    const label = isLong ? '長い休憩' : '短い休憩';
+    log(`${label}スタート`, 'info');
+    notionSend({
+      sessionName:    `${label} 開始 - ${dateStr()}`,
+      type:           'break',
+      status:         '開始',
+      startTime:      S.sessionStart,
+      plannedMinutes: dur,
+      memo:           S.memo
+    });
+  }
+
+  /* 休憩ストップ（手動） */
+  function stopBreak() {
+    if (S.status !== 'breaking') return;
+    const actual = elapsed();
+    endBreakSession(actual, '完了');
+    showToast('休憩終了！次のセッションへ 🍅', 'info');
+  }
+
+  /* 途中ストップ */
+  function interrupt() {
+    if (S.status === 'idle') return;
+    const prevStatus  = S.status;
+    const prevTotal   = S.totalTime;
+    const prevStart   = S.sessionStart;
+    const actual      = elapsed();
+    const endTime     = now();
+    stopTicking();
+    S.status       = 'idle';
+    S.timeLeft     = S.settings.workTime * 60;
+    S.totalTime    = S.settings.workTime * 60;
+    S.sessionStart = null;
+    saveState();
+    renderAll();
+    log('途中ストップ（中断）', 'pending');
+    notionSend({
+      sessionName:    `${prevStatus === 'working' ? '作業' : '休憩'} 中断 - ${dateStr()}`,
+      type:           prevStatus === 'working' ? 'work' : 'break',
+      status:         '中断',
+      startTime:      prevStart,
+      endTime,
+      plannedMinutes: round1(prevTotal / 60),
+      actualMinutes:  actual,
+      memo:           S.memo
+    });
+  }
+
+  /* クリア */
+  function clearTimer() {
+    const prevStatus = S.status;
+    const prevStart  = S.sessionStart;
+    stopTicking();
+    S.status       = 'idle';
+    S.timeLeft     = S.settings.workTime * 60;
+    S.totalTime    = S.settings.workTime * 60;
+    S.cyclePos     = 0;
+    S.sessionNum   = 0;
+    S.sessionStart = null;
+    saveState();
+    renderAll();
+    log('リセット', 'info');
+    notionSend({
+      sessionName:  `リセット - ${dateStr()}`,
+      type:         prevStatus === 'breaking' ? 'break' : 'work',
+      status:       'リセット',
+      startTime:    prevStart || now(),
+      endTime:      now(),
+      memo:         S.memo
+    });
+  }
+
+  /* ================================================================
+     内部ヘルパー
+  ================================================================ */
+
+  function endWorkSession(actualMinutes, status) {
+    const endTime  = now();
+    const prevStart = S.sessionStart;
+    const num       = S.sessionNum;
+    stopTicking();
+    S.cyclePos++;
+    S.status       = 'idle';
+    S.timeLeft     = S.settings.workTime * 60;
+    S.totalTime    = S.settings.workTime * 60;
+    S.sessionStart = null;
+    saveState();
+    renderAll();
+    log(`作業完了 ${actualMinutes}分`, 'success');
+    notionSend({
+      sessionName:    `作業 #${num} 完了 - ${dateStr()}`,
+      type:           'work',
+      status,
+      startTime:      prevStart,
+      endTime,
+      plannedMinutes: S.settings.workTime,
+      actualMinutes,
+      memo:           S.memo
+    });
+  }
+
+  function endBreakSession(actualMinutes, status) {
+    const endTime   = now();
+    const prevStart = S.sessionStart;
+    const planned   = S.currentBreakPlanned;
+    stopTicking();
+    S.status       = 'idle';
+    S.timeLeft     = S.settings.workTime * 60;
+    S.totalTime    = S.settings.workTime * 60;
+    S.sessionStart = null;
+    saveState();
+    renderAll();
+    log(`休憩完了 ${actualMinutes}分`, 'success');
+    notionSend({
+      sessionName:    `休憩 完了 - ${dateStr()}`,
+      type:           'break',
+      status,
+      startTime:      prevStart,
+      endTime,
+      plannedMinutes: planned,
+      actualMinutes,
+      memo:           S.memo
+    });
+  }
+
+  function startTicking() {
+    stopTicking();
+    ticker = setInterval(() => {
+      if (S.timeLeft > 0) {
+        S.timeLeft--;
+        updateTimerDisplay();
+        updateTabTitle();
+        if (S.timeLeft % 30 === 0) saveState();
+      } else {
+        handleEnd(false);
+      }
+    }, 1000);
+  }
+
+  function stopTicking() {
+    if (ticker) { clearInterval(ticker); ticker = null; }
+  }
+
+  function handleEnd(silent) {
+    stopTicking();
+    if (S.status === 'working') {
+      endWorkSession(S.settings.workTime, '完了');
+      if (!silent) showToast('作業時間終了！お疲れさまでした 🎉', 'success');
+    } else if (S.status === 'breaking') {
+      endBreakSession(S.currentBreakPlanned, '完了');
+      if (!silent) showToast('休憩終了。さあ、次のセッションへ！', 'info');
+    }
+  }
+
+  function elapsed() {
+    return round1((S.totalTime - S.timeLeft) / 60);
+  }
+
+  /* ================================================================
+     設定
+  ================================================================ */
+  function applySettings() {
+    S.settings.workTime       = clamp(int('cfgWork'),  1, 120);
+    S.settings.shortBreak     = clamp(int('cfgShort'), 1,  30);
+    S.settings.longBreak      = clamp(int('cfgLong'),  1,  60);
+    S.settings.longBreakAfter = clamp(int('cfgCycle'), 1,  10);
+    if (S.status === 'idle') {
+      S.timeLeft  = S.settings.workTime * 60;
+      S.totalTime = S.settings.workTime * 60;
+      updateTimerDisplay();
+    }
+    saveState();
+  }
+
+  function onMemoInput() {
+    S.memo = $('memoInput').value;
+    saveState();
+  }
+
+  function saveNotionConfig() {
+    S.notion.apiKey     = $('cfgApiKey').value.trim();
+    S.notion.databaseId = $('cfgDbId').value.trim().replace(/-/g, '');
+    S.notion.proxyUrl   = $('cfgProxy').value.trim();
+    saveState();
+    renderNotionStatus();
+    if (S.notion.apiKey && S.notion.databaseId) {
+      showToast('Notion設定を保存しました', 'success');
+      flushPending();
+    } else {
+      showToast('APIキーとデータベースIDを入力してください', 'error');
+    }
+  }
+
+  /* ================================================================
+     UI 描画
+  ================================================================ */
+  function renderAll() {
+    updateTimerDisplay();
+    updateButtons();
+    updateBodyClass();
+    updateTabTitle();
+    renderNotionStatus();
+    renderPendingBadge();
+    renderLog();
+    renderSessionDots();
+  }
+
+  function updateTimerDisplay() {
+    const m = Math.floor(S.timeLeft / 60);
+    const s = S.timeLeft % 60;
+    $('timerDigits').textContent = `${p2(m)}:${p2(s)}`;
+
+    // リングの更新
+    const ring = $('ringProg');
+    const progress = S.totalTime > 0 ? S.timeLeft / S.totalTime : 1;
+    const offset   = CIRC * (1 - progress);
+
+    if (S.status === 'idle') {
+      // アイドル時：アニメーションなしで即座にリセット
+      ring.style.transition = 'stroke 0.5s ease';
+    } else {
+      ring.style.transition = 'stroke-dashoffset 1s linear, stroke 0.5s ease';
+    }
+    ring.style.strokeDashoffset = offset;
+
+    // ステータスピル
+    const labels = { idle: '停止中', working: '作業中', breaking: '休憩中' };
+    $('statusPill').textContent = labels[S.status] || '停止中';
+
+    // セッションカウンター
+    $('sessionCounter').textContent = `セッション ${S.cyclePos} / ${S.settings.longBreakAfter}`;
+  }
+
+  function renderSessionDots() {
+    const n   = S.settings.longBreakAfter;
+    const cur = S.cyclePos;
+    $('sessionDots').innerHTML = Array.from({ length: n }, (_, i) =>
+      `<div class="dot${i < cur ? ' filled' : ''}"></div>`
+    ).join('');
+  }
+
+  function updateButtons() {
+    const idle     = S.status === 'idle';
+    const working  = S.status === 'working';
+    const breaking = S.status === 'breaking';
+    $('btnWS').disabled  = !idle;
+    $('btnWE').disabled  = !working;
+    $('btnBS').disabled  = !idle;
+    $('btnBE').disabled  = !breaking;
+    $('btnInt').disabled = idle;
+  }
+
+  function updateBodyClass() {
+    document.body.className =
+      S.status === 'working'  ? 'working'  :
+      S.status === 'breaking' ? 'breaking' : '';
+  }
+
+  function updateTabTitle() {
+    if (S.status === 'idle') { document.title = '🍅 ポモドーロタイマー'; return; }
+    const m = Math.floor(S.timeLeft / 60), s = S.timeLeft % 60;
+    const e = S.status === 'working' ? '🍅' : '☕';
+    const l = S.status === 'working' ? '作業中' : '休憩中';
+    document.title = `${e} ${p2(m)}:${p2(s)} ${l}`;
+  }
+
+  function renderNotionStatus() {
+    const dot  = $('nDot');
+    const txt  = $('nStatusText');
+    const hKey = !!S.notion.apiKey;
+    const hDb  = !!S.notion.databaseId;
+    if (!hKey || !hDb) {
+      dot.className = 'n-dot';
+      txt.textContent = '未設定（APIキーとDBIDを入力してください）';
+    } else if (S.pendingLogs.length > 0) {
+      dot.className = 'n-dot pending';
+      txt.textContent = `設定済み（${S.pendingLogs.length}件の保留ログあり）`;
+    } else {
+      dot.className = 'n-dot ok';
+      txt.textContent = '設定済み';
+    }
+  }
+
+  function renderPendingBadge() {
+    const badge = $('pendingBadge');
+    if (S.pendingLogs.length > 0) {
+      badge.textContent = S.pendingLogs.length;
+      badge.classList.add('show');
+    } else {
+      badge.classList.remove('show');
+    }
+  }
+
+  function renderLog() {
+    const list = $('logList');
+    if (!S.actLog.length) {
+      list.innerHTML = '<li class="log-empty">ログはありません</li>';
+      return;
+    }
+    list.innerHTML = S.actLog.map(e =>
+      `<li class="log-item">
+        <span class="log-dot ${e.type}"></span>
+        <span class="log-time">${e.time}</span>
+        <span class="log-msg">${e.msg}</span>
+      </li>`
+    ).join('');
+  }
+
+  /* ================================================================
+     コラプシブル
+  ================================================================ */
+  function toggleCollapse(id) {
+    const body  = $(`${id}Body`);
+    const caret = $(`${id}Caret`);
+    body.classList.toggle('open');
+    caret.classList.toggle('open', body.classList.contains('open'));
+  }
+
+  /* ================================================================
+     Notion API
+  ================================================================ */
+  async function notionSend(data) {
+    if (!S.notion.apiKey || !S.notion.databaseId) return;
+    const props = buildProps(data);
+    try {
+      await notionPost(props);
+      log('Notion送信成功', 'success');
+      renderNotionStatus();
+      renderPendingBadge();
+    } catch (err) {
+      console.error('Notion error:', err);
+      S.pendingLogs.push({ props, addedAt: Date.now() });
+      if (S.pendingLogs.length > 100) S.pendingLogs.shift();
+      saveState();
+      log(`Notion送信失敗（保留）: ${String(err.message || err).slice(0, 50)}`, 'error');
+      renderNotionStatus();
+      renderPendingBadge();
+    }
+  }
+
+  async function notionPost(properties) {
+    const ep  = 'https://api.notion.com/v1/pages';
+    const url = S.notion.proxyUrl ? `${S.notion.proxyUrl}${ep}` : ep;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization':  `Bearer ${S.notion.apiKey}`,
+        'Content-Type':   'application/json',
+        'Notion-Version': '2022-06-28'
+      },
+      body: JSON.stringify({
+        parent: { database_id: S.notion.databaseId },
+        properties
+      })
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const j = await res.json(); msg = j.message || msg; } catch(_) {}
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  function buildProps(d) {
+    const p = {};
+    p['セッション名'] = { title: [{ text: { content: (d.sessionName || 'セッション').slice(0, 100) } }] };
+    if (d.startTime)      p['日付']         = { date: { start: d.startTime,  end: null } };
+    if (d.endTime)        p['終了日時']      = { date: { start: d.endTime,    end: null } };
+    p['種別']            = { select: { name: d.type === 'work' ? '作業' : '休憩' } };
+    if (d.plannedMinutes != null) p['予定時間（分）'] = { number: d.plannedMinutes };
+    if (d.actualMinutes  != null) p['実行時間（分）'] = { number: d.actualMinutes };
+    p['ステータス']      = { select: { name: d.status || '完了' } };
+    if (d.memo) p['メモ'] = { rich_text: [{ text: { content: d.memo.slice(0, 2000) } }] };
+    return p;
+  }
+
+  async function flushPending() {
+    if (!S.pendingLogs.length || !S.notion.apiKey || !S.notion.databaseId) return;
+    const queue = [...S.pendingLogs];
+    S.pendingLogs = [];
+    for (const item of queue) {
+      try {
+        await notionPost(item.props);
+        log('保留ログ送信成功', 'success');
+      } catch (e) {
+        S.pendingLogs.push(item);
+        log('保留ログ再送失敗', 'error');
+      }
+    }
+    saveState();
+    renderNotionStatus();
+    renderPendingBadge();
+  }
+
+  /* ================================================================
+     ログ・トースト
+  ================================================================ */
+  function log(msg, type) {
+    const d = new Date();
+    S.actLog.unshift({ msg, type, time: `${p2(d.getHours())}:${p2(d.getMinutes())}` });
+    if (S.actLog.length > 50) S.actLog.pop();
+    renderLog();
+    saveState();
+  }
+
+  function showToast(msg, type = 'info') {
+    const wrap  = $('toastWrap');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = msg;
+    wrap.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity   = '0';
+      toast.style.transform = 'translateY(8px)';
+      setTimeout(() => toast.remove(), 400);
+    }, 3500);
+  }
+
+  /* ================================================================
+     ユーティリティ
+  ================================================================ */
+  const $ = id => document.getElementById(id);
+  const p2 = n => String(n).padStart(2, '0');
+  const clamp = (v, mn, mx) => Math.min(mx, Math.max(mn, v));
+  const round1 = v => Math.round(v * 10) / 10;
+  const now  = () => new Date().toISOString();
+  const int  = id => parseInt($(id).value) || 0;
+  const dateStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}/${p2(d.getMonth()+1)}/${p2(d.getDate())}`;
+  };
+
+  /* ================================================================
+     起動
+  ================================================================ */
+  init();
+  </script>
+</body>
+</html>
